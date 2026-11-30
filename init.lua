@@ -46,7 +46,10 @@ local makeReturnKeySendAChatInAllGameModes1NopCount = 2
 
 local makeReturnKeySendAChatInAllGameModes2Location = core.AOBScan("75 0C 39 ? ? ? ? ? 0F ? ? ? ? ? 83 ? ? ? ? ? ? 0F ? ? ? ? ? B9 ? ? ? ?")
 
-local preventAutomaticCloseOfChatModalLocation = core.AOBScan("53 6A FF B9 ? ? ? ? E8 ? ? ? ? E9 ? ? ? ?")
+local closeSiteFound, preventAutomaticCloseOfChatModalLocation = pcall(core.AOBScan, "53 6A FF B9 ? ? ? ? E8 ? ? ? ? E9 ? ? ? ?")
+if not closeSiteFound then
+  log(ERROR, "Chat: commands cannot keep the chat open. The game's chat close point was not found.")
+end
 local preventAutomaticCloseOfChatModalNopCount = 13
 
 
@@ -152,13 +155,25 @@ local onChatWrapper1 = function(registers)
   return registers
 end
 
+local closeAfterSend = false
+
 local onChatWrapper2 = function(registers)
   local shouldSwallow = onChatMessage(core.readString(getText()))
 
   if shouldSwallow then
     core.writeInteger(registers.ESP, 0) -- zap out the queueCommand to point to the useless 0'th command
   end
+  closeAfterSend = not shouldSwallow
 
+  return registers
+end
+
+-- Runs at the game's close after sending and text cleanup; a message no handler took closes the chat modal there.
+local onChatSent = function(registers)
+  if closeAfterSend then
+    closeAfterSend = false
+    closeModalDialog()
+  end
   return registers
 end
 
@@ -190,7 +205,10 @@ namespace = {
     core.writeCode(makeReturnKeySendAChatInAllGameModes1Location, NOPs(makeReturnKeySendAChatInAllGameModes1NopCount)) -- nop instructions to make VK_RETURN send a chat in all game modes.
     core.writeCode(makeReturnKeySendAChatInAllGameModes2Location, { 0xEB }) -- change a jnz to a jmp to make VK_RETURN send a chat in all game modes.
 
-    core.writeCode(preventAutomaticCloseOfChatModalLocation, NOPs(preventAutomaticCloseOfChatModalNopCount)) -- wipe 13 bytes to prevent automatic closing of chat modal
+    if closeSiteFound then
+      core.writeCode(preventAutomaticCloseOfChatModalLocation, NOPs(preventAutomaticCloseOfChatModalNopCount)) -- wipe 13 bytes to prevent automatic closing of chat modal
+      core.detourCode(onChatSent, preventAutomaticCloseOfChatModalLocation, 5)
+    end
 
   end,
   disable = function(self)

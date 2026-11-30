@@ -1,8 +1,10 @@
 name: chat
-version: 1.0.0
-author: gynt
+version: 1.0.1
+author: gynt & Krarilotus
 type: module
 dependencies:
   protocol: "^1.0.0"
 meta:
   version: 1.0.0
+tags:
+- tools
